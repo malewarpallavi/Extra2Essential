@@ -261,7 +261,7 @@
           </select>
         </div>
         <div class="form-group"><label class="form-label">Financial Year</label>
-          <select class="form-select" id="reportYear"><option>2025-26</option><option>2024-25</option></select>
+          <select class="form-select" id="reportYear"><option>2026-27</option><option>2025-26</option><option>2024-25</option></select>
         </div>
         <button class="btn btn-primary" onclick="generateReport()" style="width:100%" id="generateBtn">🤖 Generate AI Report</button>
         <p style="font-size:0.78rem;color:var(--slate2);margin-top:0.5rem;text-align:center">Powered by Google Gemini AI</p>
@@ -345,10 +345,13 @@ const token = localStorage.getItem('token');
 const role = localStorage.getItem('role');
 if (!token || role !== 'CORPORATE') window.location.href = 'login.html';
 
-const GEMINI_KEY = 'AIzaSyAIhi6N-BbLK1aADNrJsskrkVIyVvoX3UY';
 let profile = {};
 let donations = [];
-let csrActivities = JSON.parse(localStorage.getItem('csrActivities') || '[]');
+let csrActivities = [];
+const api = async (path, body) => { const r = await fetch('/api/csr/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:body&&JSON.stringify(body)}); if(!r.ok) throw new Error(r.status); return r.json(); };
+const esc = t => String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function loadActivities(){ try{ csrActivities=await api('activities'); renderCSRHistory(); }catch(e){ showNotification('Could not load CSR activities','error'); } }
+loadActivities();
 let categoryChart = null;
 let generatedReport = '';
 
@@ -450,23 +453,20 @@ async function loadDonationHistory() {
   } catch(e){}
 }
 
-function logCSRActivity() {
-  const activity={type:document.getElementById('csrActivityType').value,amount:parseInt(document.getElementById('csrAmount').value)||0,date:document.getElementById('csrDate').value,desc:document.getElementById('csrDesc').value,ngo:document.getElementById('csrNGO').value,id:Date.now()};
+async function logCSRActivity() {
+  const v=id=>document.getElementById(id).value;
+  const activity={type:v('csrActivityType'),amount:Number(v('csrAmount')),date:v('csrDate'),description:v('csrDesc'),ngo:v('csrNGO')};
   if(!activity.amount||!activity.date){showNotification('Please fill amount and date!','error');return;}
-  csrActivities.push(activity);
-  localStorage.setItem('csrActivities',JSON.stringify(csrActivities));
-  document.getElementById('csrAmount').value='';
-  document.getElementById('csrDesc').value='';
-  document.getElementById('csrNGO').value='';
-  renderCSRHistory();
-  loadProfile();
+  try{ await api('activities',activity); }catch(e){showNotification('Could not save activity','error');return;}
+  ['csrAmount','csrDesc','csrNGO'].forEach(id=>document.getElementById(id).value='');
+  await loadActivities(); loadProfile();
   showNotification('CSR activity logged! ✅');
 }
 
 function renderCSRHistory() {
   const el=document.getElementById('csrHistory');
   if(csrActivities.length===0){el.innerHTML=`<div class="empty-state"><span class="empty-icon">📋</span><p>No activities logged yet</p></div>`;return;}
-  el.innerHTML=csrActivities.slice().reverse().map(a=>`<div class="impact-item"><div class="impact-icon" style="background:var(--light)">💰</div><div class="impact-info"><strong>${a.type}</strong><span>${a.date}${a.ngo?' · '+a.ngo:''}</span></div><div class="impact-val">₹${a.amount.toLocaleString()}</div></div>`).join('');
+  el.innerHTML=csrActivities.map(a=>`<div class="impact-item"><div class="impact-icon" style="background:var(--light)">💰</div><div class="impact-info"><strong>${esc(a.type)}</strong><span>${a.date}${a.ngo?' · '+esc(a.ngo):''}</span></div><div class="impact-val">₹${a.amount.toLocaleString()}</div></div>`).join('');
 }
 
 function openDonateModal(){document.getElementById('donateModal').classList.add('show');}
@@ -486,17 +486,13 @@ async function generateReport() {
   const output=document.getElementById('reportOutput');
   btn.innerHTML='<span class="loading-spinner"></span> Generating with Gemini AI...';
   btn.disabled=true;
-  const my=donations.filter(d=>d.donor?.email===profile.email||d.donor?.id===profile.id);
-  const totalQty=my.reduce((a,d)=>a+(parseInt(d.quantity)||0),0);
-  const csrTotal=csrActivities.reduce((a,c)=>a+c.amount,0);
-  const prompt=`Generate a professional CSR Impact Report for ${profile.companyName||profile.name}.\n\nCompany: ${profile.companyName||profile.name}\nIndustry: ${profile.industry||'Corporate'}\nAnnual Revenue: ₹${profile.annualRevenue||0} Crore\nCSR Budget: ₹${profile.csrBudget||0} Crore\nTotal Donations: ${my.length} items, ${totalQty} units\nCSR Activities Total: ₹${csrTotal.toLocaleString()}\nReport: ${document.getElementById('reportType').value}\nFY: ${document.getElementById('reportYear').value}\n\nWrite a formal, professional CSR compliance report with: Executive Summary, Compliance Status, Key Initiatives, Impact Metrics, NGO Partnerships, Future Roadmap, Conclusion. Include specific numbers.`;
   try {
-    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_KEY}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});
-    const data=await res.json();
-    generatedReport=data.candidates?.[0]?.content?.parts?.[0]?.text||'Could not generate. Try again.';
-    output.innerHTML=`<div class="ai-report-box"><pre>${generatedReport}</pre></div>`;
+    const data=await api('report',{type:document.getElementById('reportType').value,year:document.getElementById('reportYear').value});
+    generatedReport=data.report;
+    output.innerHTML=`<div class="ai-report-box"><pre>${esc(generatedReport)}</pre></div>`;
     document.getElementById('downloadReportBtn').style.display='block';
-  } catch(e){output.innerHTML=`<div class="empty-state"><span class="empty-icon">❌</span><p>AI unavailable. Try again.</p></div>`;}
+    if(data.source!=='ai') showNotification('AI unavailable, showing data summary','error');
+  } catch(e){output.innerHTML=`<div class="empty-state"><span class="empty-icon">❌</span><p>Could not create report.</p></div>`;}
   btn.innerHTML='🤖 Generate AI Report';
   btn.disabled=false;
 }
@@ -517,12 +513,9 @@ async function findNGOMatch() {
   if(!desc){showNotification('Please describe your surplus!','error');return;}
   btn.innerHTML='<span class="loading-spinner"></span> Finding match...';
   btn.disabled=true;
-  const prompt=`You are an NGO matching expert.\nCorporate wants to donate: ${desc}\nLocation: ${city||'India'}\n\nSuggest:\n1. Best NGO type for this donation\n2. How to package/categorize\n3. Expected impact\n4. Best pickup timing\n5. Special handling instructions\n\nBe specific and practical.`;
   try {
-    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_KEY}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});
-    const data=await res.json();
-    const suggestion=data.candidates?.[0]?.content?.parts?.[0]?.text||'Could not generate suggestions.';
-    output.innerHTML=`<div class="ai-report-box"><pre>${suggestion}</pre></div>`;
+    const data=await api('match',{description:desc,city:city||'India'});
+    output.innerHTML=`<div class="ai-report-box"><pre>${esc(data.suggestion)}</pre></div>`;
   } catch(e){output.innerHTML=`<div class="empty-state"><span class="empty-icon">❌</span><p>AI unavailable.</p></div>`;}
   btn.innerHTML='🎯 Find Best NGO Match';
   btn.disabled=false;
