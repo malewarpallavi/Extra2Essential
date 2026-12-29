@@ -4,7 +4,7 @@
 
 **Tech Stack:** Java 17 · Spring Boot 4 · Spring Security (JWT) · Spring Data JPA · MySQL · Maven · HTML/CSS/JS (static frontend)
 
-**Status:** 🚧 Actively in development — *I'm currently working on this project.* The CSR module and the AI report‑generation layer are the remaining pieces.
+**Status:** 🚧 In active development. CSR activity tracking and AI report drafts are now available.
 
 ---
 
@@ -20,7 +20,7 @@
 - 📦 **Donation Workflows** — End‑to‑end flow from listing → NGO request → pickup → delivery confirmation.
 - 🤝 **AI‑Powered NGO Matching** — Smart matching of donations to the most relevant NGOs based on category, location, and need.
 - 📊 **Real‑Time CSR Tracking Dashboards** — Separate dashboards for Corporates, NGOs, Donors, and Volunteers.
-- 🧾 **Automated CSR Report Generation** *(in progress)* — Reduces manual compliance effort for corporate CSR teams.
+- 🧾 **Automated CSR Report Generation** — Reduces manual compliance effort for corporate CSR teams.
 - 🗺️ **Map & Impact Views** — Visualize donations, beneficiaries, and overall impact.
 - 🔐 **Secure Auth** — JWT‑based authentication, role‑based access (Corporate / NGO / Volunteer / Donor), password reset flow.
 
@@ -34,8 +34,8 @@
 | Donation Management | Create, list, claim, track donations | ✅ Done |
 | NGO Matching (AI) | Recommend best NGO for a donation | ✅ Initial version |
 | Dashboards | Corporate / NGO / Donor / Volunteer | ✅ Done |
-| CSR Compliance Tracking | Org‑level CSR metrics & logs | 🚧 In progress |
-| AI CSR Report Generation | Auto‑generate compliance‑ready reports | 🚧 In progress |
+| CSR Compliance Tracking | Org‑level CSR metrics & logs | ✅ Initial version |
+| AI CSR Report Generation | Auto‑generate report drafts | ✅ Initial version |
 | Analytics & B2B SaaS layer | Multi‑tenant, advanced analytics | 🗺️ Planned |
 
 ---
@@ -67,21 +67,18 @@ Extra2Essentials/
 
 ### 1. Clone
 ```bash
-git clone https://github.com/malewarpallavi/Extra2Essentials.git
-cd Extra2Essentials
+git clone https://github.com/malewarpallavi/Extra2Essential.git
+cd Extra2Essential
 ```
 
 ### 2. Configure the database
-Create a MySQL database and update `src/main/resources/application.properties`:
-```properties
-spring.datasource.url=jdbc:mysql://localhost:3306/extra2essentials
-spring.datasource.username=YOUR_USER
-spring.datasource.password=YOUR_PASSWORD
-spring.jpa.hibernate.ddl-auto=update
-
-# JWT
-app.jwt.secret=YOUR_LONG_RANDOM_SECRET
-app.jwt.expiration-ms=86400000
+Create a MySQL database named `extra2essential`, then set these environment variables:
+```bash
+export SPRING_DATASOURCE_USERNAME="your-db-user"
+export SPRING_DATASOURCE_PASSWORD="your-db-password"
+export JWT_SECRET="a-random-string-of-at-least-32-characters"
+export MAIL_PASSWORD="your-gmail-app-password"
+export GEMINI_API_KEY="your-gemini-key"   # optional, enables AI
 ```
 
 ### 3. Run
@@ -102,7 +99,10 @@ App boots at **http://localhost:8080** — open `/index.html` for the landing pa
 | POST | `/api/auth/reset-password` | Reset password with token |
 | POST | `/api/donations` | Create a donation |
 | GET  | `/api/donations` | List donations (filterable) |
-| PUT  | `/api/donations/{id}/status` | Update donation status |
+| PUT  | `/api/donations/{id}/claim` | Claim a donation |
+| GET / POST | `/api/csr/activities` | List or log CSR activities (Corporate) |
+| POST | `/api/csr/report` | Generate a CSR report draft |
+| POST | `/api/csr/match` | AI NGO suggestions |
 
 > Include `Authorization: Bearer <token>` on protected endpoints.
 
@@ -110,8 +110,9 @@ App boots at **http://localhost:8080** — open `/index.html` for the landing pa
 
 ## 🗺️ Roadmap
 
-- [ ] Finish CSR compliance tracking module
-- [ ] AI‑generated CSR reports (PDF export)
+- [x] Finish CSR compliance tracking module
+- [x] AI‑generated CSR report drafts
+- [ ] PDF export for reports
 - [ ] Multi‑tenant B2B SaaS architecture
 - [ ] Advanced analytics & impact scoring
 - [ ] Mobile‑first volunteer app
